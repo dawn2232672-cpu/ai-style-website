@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI 個人形象分析平台</title>
+  <style>
+    :root{--bg:#f6f1ea;--card:#fffaf4;--text:#302b27;--muted:#7b7068;--main:#c9ab86;--line:#e4d6c8;--dark:#1f1b18;}
+    *{box-sizing:border-box} body{margin:0;background:linear-gradient(135deg,#f6f1ea,#eee1d3);font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC","Microsoft JhengHei",sans-serif;color:var(--text)}
+    .wrap{max-width:1120px;margin:0 auto;padding:34px 20px 50px}.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:26px;align-items:center}.badge{display:inline-block;border:1px solid var(--line);background:rgba(255,255,255,.5);padding:8px 13px;border-radius:999px;color:var(--muted);font-size:14px}.hero h1{font-size:54px;line-height:1.08;margin:18px 0 14px;letter-spacing:-1px}.hero p{font-size:18px;color:var(--muted);line-height:1.7;margin:0 0 22px}.panel{background:rgba(255,250,244,.86);border:1px solid var(--line);border-radius:28px;padding:24px;box-shadow:0 20px 50px rgba(85,63,42,.13)}
+    .uploader{display:grid;gap:16px}.types{display:grid;grid-template-columns:repeat(5,1fr);gap:9px}.type{border:1px solid var(--line);background:white;border-radius:18px;padding:13px 8px;cursor:pointer;font-weight:700;color:var(--muted)}.type.active{background:var(--dark);color:white;border-color:var(--dark)}
+    .drop{border:2px dashed #d6c3ad;border-radius:22px;min-height:230px;display:grid;place-items:center;background:#fffdf8;overflow:hidden;position:relative}.drop img{width:100%;height:100%;object-fit:cover}.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}.dropText{text-align:center;color:var(--muted)}.dropText b{display:block;color:var(--text);font-size:18px;margin-bottom:6px}.btn{width:100%;border:0;background:var(--main);color:#fff;font-weight:800;border-radius:18px;padding:16px;font-size:16px;cursor:pointer}.btn:disabled{opacity:.55;cursor:not-allowed}.note{font-size:13px;color:var(--muted);line-height:1.6}
+    .result{margin-top:28px;display:grid;grid-template-columns:.8fr 1.2fr;gap:22px}.photoCard,.report{background:var(--card);border:1px solid var(--line);border-radius:28px;padding:22px;box-shadow:0 15px 36px rgba(77,57,37,.09)}.photoCard img{width:100%;border-radius:22px;display:block}.report h2{margin:0 0 7px;font-size:30px}.subtitle{color:var(--muted);margin-bottom:18px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}.mini{background:white;border:1px solid var(--line);border-radius:18px;padding:14px}.mini b{display:block;margin-bottom:6px}.mini span{font-size:13px;color:var(--muted);line-height:1.55}.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{padding:8px 10px;border-radius:999px;background:#efe2d4;font-size:13px;font-weight:700}.palette{display:flex;gap:8px;margin-top:10px}.sw{width:42px;height:42px;border-radius:13px;border:1px solid rgba(0,0,0,.08)}.actions{display:flex;gap:10px;margin-top:16px}.ghost{flex:1;background:white;color:var(--dark);border:1px solid var(--line);border-radius:16px;padding:13px;font-weight:800;cursor:pointer}.hidden{display:none}.loading{padding:32px;text-align:center;color:var(--muted)}
+    @media(max-width:850px){.hero,.result{grid-template-columns:1fr}.hero h1{font-size:38px}.types{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <span class="badge">Threads 熱門風潮 Demo</span>
+        <h1>AI 個人形象分析平台</h1>
+        <p>選擇「色彩、髮型、髮色、妝容、穿搭」，上傳照片後由 OpenAI API 產生個人化分析報告，可直接拿來當簡報 Demo。</p>
+      </div>
+      <div class="panel uploader">
+        <div class="types" id="types">
+          <button class="type active" data-type="色彩">色彩</button>
+          <button class="type" data-type="髮型">髮型</button>
+          <button class="type" data-type="髮色">髮色</button>
+          <button class="type" data-type="妝容">妝容</button>
+          <button class="type" data-type="穿搭">穿搭</button>
+        </div>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept="image/png,image/jpeg,image/webp" />
+          <div class="dropText"><b>上傳人像照片</b>支援 JPG / PNG / WebP</div>
+        </label>
+        <button class="btn" id="generate">生成 AI 分析結果</button>
+        <div class="note">提醒：展示時請使用本人同意的照片。API 金鑰只放在 Vercel 環境變數，不會出現在前端。</div>
+      </div>
+    </section>
+
+    <section id="output" class="result hidden">
+      <div class="photoCard"><img id="preview" alt="uploaded preview"></div>
+      <div class="report" id="report"></div>
+    </section>
+  </main>
+
+<script>
+let selectedType = '色彩';
+let fileObj = null;
+let previewData = '';
+const typeButtons = document.querySelectorAll('.type');
+typeButtons.forEach(btn=>btn.addEventListener('click',()=>{typeButtons.forEach(b=>b.classList.remove('active'));btn.classList.add('active');selectedType=btn.dataset.type;}));
+
+document.getElementById('file').addEventListener('change', e => {
+  fileObj = e.target.files[0];
+  if(!fileObj) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    previewData = reader.result;
+    document.getElementById('drop').innerHTML = `<input type="file" id="file2" accept="image/png,image/jpeg,image/webp" /><img src="${previewData}" alt="preview">`;
+    document.getElementById('file2').addEventListener('change', ev => document.getElementById('file').dispatchEvent(new Event('change')));
+  };
+  reader.readAsDataURL(fileObj);
+});
+
+function safe(v, fallback='') { return Array.isArray(v) ? v : fallback; }
+function render(data){
+  document.getElementById('output').classList.remove('hidden');
+  document.getElementById('preview').src = previewData;
+  const colors = safe(data.palette, ['#D8C3A5','#F5F1EB','#8B6F52','#2F2B27','#EAD9CA']);
+  document.getElementById('report').innerHTML = `
+    <h2>${data.title || selectedType + '分析報告'}</h2>
+    <div class="subtitle">${data.summary || '以下為依照片產生的個人化建議。'}</div>
+    <div class="grid">
+      ${(data.cards || []).map(c=>`<div class="mini"><b>${c.label}</b><span>${c.text}</span></div>`).join('')}
+    </div>
+    <b>推薦關鍵字</b><div class="chips">${(data.tags || []).map(t=>`<span class="chip">${t}</span>`).join('')}</div>
+    <div style="margin-top:16px"><b>建議色票 / 視覺方向</b><div class="palette">${colors.map(c=>`<span class="sw" style="background:${c}"></span>`).join('')}</div></div>
+    <div class="actions"><button class="ghost" onclick="window.print()">列印 / 存成 PDF</button><button class="ghost" onclick="location.reload()">重新分析</button></div>`;
+}
+
+document.getElementById('generate').addEventListener('click', async () => {
+  if(!fileObj){ alert('請先上傳照片'); return; }
+  const btn = document.getElementById('generate'); btn.disabled = true; btn.textContent = 'AI 分析中...';
+  document.getElementById('output').classList.remove('hidden');
+  document.getElementById('preview').src = previewData;
+  document.getElementById('report').innerHTML = '<div class="loading">正在呼叫 OpenAI API 產生分析結果...</div>';
+  try{
+    const form = new FormData(); form.append('image', fileObj); form.append('type', selectedType);
+    const res = await fetch('/api/generate', { method:'POST', body: form });
+    const data = await res.json();
+    if(!res.ok) throw new Error(data.error || '生成失敗');
+    render(data);
+  }catch(err){ document.getElementById('report').innerHTML = `<div class="loading">錯誤：${err.message}</div>`; }
+  finally{ btn.disabled = false; btn.textContent = '生成 AI 分析結果'; }
+});
+</script>
+</body>
+</html>
